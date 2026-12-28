@@ -1,0 +1,7 @@
+add_executable(pollmux-testserver pollmux-testserver.cpp)
+target_link_libraries(pollmux-testserver PRIVATE pollmux::pollmux)
+if(MSVC)
+  target_compile_options(pollmux-testserver PRIVATE /W4 /permissive- /utf-8)
+else()
+  target_compile_options(pollmux-testserver PRIVATE -Wall -Wextra -Wpedantic)
+endif()

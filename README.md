@@ -14,7 +14,8 @@ WebSocket message codecs, JSON, the resumable byte layer, yamux
 (hashicorp/yamux v0.1.2 compatible, checked against the spec scenarios and
 the Go implementation), and the client at every level — batch and streamed
 directions with the upload probe, WebSocket, and resume — checked against
-the Go reference server. The server side is next.
+the Go reference server — and the server at every level, which passes the Go
+reference's conformance and external interop suites.
 
 ## Client
 
@@ -39,6 +40,40 @@ asio::awaitable<void> run() {
 `Conn` is an `AsyncStream`; the server decides which of the preferred
 transports the session uses (`conn.transport()`).
 
+## Server
+
+```cpp
+#include <pollmux/server.hpp>
+
+class App final : public pollmux::Application {
+  asio::awaitable<void> on_connect(pollmux::ServerSession session) override {
+    asio::co_spawn(session.get_executor(), serve(std::move(session)), asio::detached);
+    co_return;
+  }
+};
+
+pollmux::ServerConfig cfg;
+cfg.poll_mode = pollmux::PollMode::stream;
+cfg.enable_websocket = true;
+cfg.enable_resume = true;
+pollmux::Server server(io.get_executor(), cfg, std::make_shared<App>());
+server.listen({asio::ip::make_address("0.0.0.0"), 8080}, "/tunnel");
+```
+
+`ServerSession` is an `AsyncStream` too; wrap it in
+`pollmux::yamux::Session::server` for multiplexing. `Application` can also
+override `authenticate` (throw `StatusError` to reject), `on_poll`,
+`on_poll_dropped` and `on_disconnect`.
+
+`tools/pollmux-testserver` is the server packaged for black-box tests, with
+the Go reference's flags. To run the Go conformance suite against it:
+
+```sh
+cd pollmux   # github.com/DiamondGo/pollmux
+POLLMUX_CONFORMANCE_SERVER=/path/to/build/tools/pollmux-testserver \
+POLLMUX_CONFORMANCE_OFFERS=websocket,resume go test -run 'Conformance|External' .
+```
+
 ## Building
 
 ```sh
@@ -53,6 +88,7 @@ Options:
 | --- | --- | --- |
 | `POLLMUX_TLS` | `AUTO` | `ON`, `OFF` or `AUTO`: TLS through OpenSSL |
 | `POLLMUX_BUILD_TESTS` | top-level only | Build the tests |
+| `POLLMUX_BUILD_TESTSERVER` | top-level only | Build `tools/pollmux-testserver` |
 | `POLLMUX_ASIO_TAG` | `asio-1-38-2` | Asio release fetched when no system Asio 1.28+ is found |
 | `POLLMUX_GO_INTEROP` | on if Go is found | Build the Go peers and run the interop tests |
 | `POLLMUX_GO_REFERENCE` | `v0.2.6` | Version of the Go reference the client tests run against |

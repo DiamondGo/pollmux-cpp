@@ -6,6 +6,7 @@
 // for the other.
 
 #include <exception>
+#include <optional>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -14,9 +15,12 @@
 #include <asio/awaitable.hpp>
 #include <asio/co_spawn.hpp>
 #include <asio/deferred.hpp>
+#include <asio/steady_timer.hpp>
 #include <asio/experimental/parallel_group.hpp>
 #include <asio/this_coro.hpp>
 #include <asio/use_awaitable.hpp>
+
+#include "signal.hpp"
 
 namespace pollmux::detail {
 
@@ -48,6 +52,26 @@ asio::awaitable<std::variant<RaceValue<A>, RaceValue<B>>> race(asio::awaitable<A
   }
   if (std::get<3>(r)) std::rethrow_exception(std::get<3>(r));
   co_return Result(std::in_place_index<1>, std::move(std::get<4>(r)));
+}
+
+/// a, or nullopt once d has passed.
+template <typename T>
+asio::awaitable<std::optional<RaceValue<T>>> timed(asio::awaitable<T> a, Duration d) {
+  asio::steady_timer t(co_await asio::this_coro::executor, d);
+  auto r = co_await race(std::move(a), t.async_wait(asio::use_awaitable));
+  if (r.index() == 1) co_return std::nullopt;
+  co_return std::optional<RaceValue<T>>(std::get<0>(std::move(r)));
+}
+
+inline asio::awaitable<void> sleep_for(Duration d) {
+  asio::steady_timer t(co_await asio::this_coro::executor, d);
+  co_await t.async_wait(asio::use_awaitable);
+}
+
+/// Never resolves; ends only by cancellation.
+inline asio::awaitable<void> forever() {
+  asio::steady_timer t(co_await asio::this_coro::executor, TimePoint::max());
+  co_await t.async_wait(asio::use_awaitable);
 }
 
 }  // namespace pollmux::detail

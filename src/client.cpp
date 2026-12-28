@@ -97,20 +97,6 @@ void check_rel(RelError e) {
   if (e != RelError::ok) throw LegError(LegError::rel, std::string(to_string(e)), 0, e);
 }
 
-/// a, or nullopt once d has passed.
-template <typename T>
-asio::awaitable<std::optional<RaceValue<T>>> timed(asio::awaitable<T> a, Duration d) {
-  asio::steady_timer t(co_await asio::this_coro::executor, d);
-  auto r = co_await race(std::move(a), t.async_wait(asio::use_awaitable));
-  if (r.index() == 1) co_return std::nullopt;
-  co_return std::optional<RaceValue<T>>(std::get<0>(std::move(r)));
-}
-
-asio::awaitable<void> sleep_for(Duration d) {
-  asio::steady_timer t(co_await asio::this_coro::executor, d);
-  co_await t.async_wait(asio::use_awaitable);
-}
-
 Duration jitter(Duration d) {
   std::uint8_t b[4];
   random_bytes(b, sizeof b);

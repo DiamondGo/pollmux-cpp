@@ -3,6 +3,7 @@ add_executable(pollmux_tests
   test_client.cpp
   test_http.cpp
   test_interop.cpp
+  test_server.cpp
   test_unit.cpp
   test_vectors.cpp
   test_yamux.cpp
@@ -16,6 +17,13 @@ else()
 endif()
 
 add_test(NAME pollmux_tests COMMAND pollmux_tests)
+
+# The client tests against this library's own test server.
+if(POLLMUX_BUILD_TESTSERVER AND NOT WIN32)
+  add_test(NAME pollmux_client_cpp_server COMMAND pollmux_tests client_)
+  set_tests_properties(pollmux_client_cpp_server PROPERTIES
+    ENVIRONMENT "POLLMUX_TESTSERVER=$<TARGET_FILE:pollmux-testserver>")
+endif()
 
 # Interop with the Go reference's yamux, when Go is installed.
 find_program(POLLMUX_GO go)

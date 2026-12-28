@@ -54,12 +54,14 @@ add_library(pollmux
   src/error.cpp
   src/http.cpp
   src/http_client.cpp
+  src/http_server.cpp
   src/json.cpp
   src/log.cpp
   src/pipe.cpp
   src/protocol.cpp
   src/random.cpp
   src/reliable.cpp
+  src/server.cpp
   src/sha1.cpp
   src/socket.cpp
   src/stream.cpp
@@ -94,6 +96,6 @@ if(POLLMUX_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
 endif()
-if(POLLMUX_BUILD_TESTSERVER AND EXISTS "${PROJECT_SOURCE_DIR}/tools/CMakeLists.txt")
+if(POLLMUX_BUILD_TESTSERVER)
   add_subdirectory(tools)
 endif()

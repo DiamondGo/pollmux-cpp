@@ -117,39 +117,6 @@ std::string_view trim(std::string_view s) {
   return s;
 }
 
-void Headers::set(std::string_view name, std::string value) {
-  remove(name);
-  add(std::string(name), std::move(value));
-}
-
-void Headers::remove(std::string_view name) {
-  std::erase_if(fields_, [&](const auto& f) { return iequal(f.first, name); });
-}
-
-std::optional<std::string_view> Headers::get(std::string_view name) const {
-  for (auto& f : fields_)
-    if (iequal(f.first, name)) return std::string_view(f.second);
-  return std::nullopt;
-}
-
-std::vector<std::string_view> Headers::get_all(std::string_view name) const {
-  std::vector<std::string_view> out;
-  for (auto& f : fields_)
-    if (iequal(f.first, name)) out.emplace_back(f.second);
-  return out;
-}
-
-bool Headers::has_token(std::string_view name, std::string_view token) const {
-  for (auto v : get_all(name)) {
-    while (!v.empty()) {
-      auto comma = v.find(',');
-      if (iequal(trim(v.substr(0, comma)), token)) return true;
-      if (comma == std::string_view::npos) break;
-      v.remove_prefix(comma + 1);
-    }
-  }
-  return false;
-}
 
 std::string Url::authority() const {
   std::string h = host.find(':') != std::string::npos ? "[" + host + "]" : host;
@@ -401,3 +368,44 @@ void append_chunk(Bytes& out, ByteView data) {
 }
 
 }  // namespace pollmux::detail
+
+namespace pollmux {
+
+using detail::iequal;
+using detail::trim;
+
+void Headers::set(std::string_view name, std::string value) {
+  remove(name);
+  add(std::string(name), std::move(value));
+}
+
+void Headers::remove(std::string_view name) {
+  std::erase_if(fields_, [&](const auto& f) { return iequal(f.first, name); });
+}
+
+std::optional<std::string_view> Headers::get(std::string_view name) const {
+  for (auto& f : fields_)
+    if (iequal(f.first, name)) return std::string_view(f.second);
+  return std::nullopt;
+}
+
+std::vector<std::string_view> Headers::get_all(std::string_view name) const {
+  std::vector<std::string_view> out;
+  for (auto& f : fields_)
+    if (iequal(f.first, name)) out.emplace_back(f.second);
+  return out;
+}
+
+bool Headers::has_token(std::string_view name, std::string_view token) const {
+  for (auto v : get_all(name)) {
+    while (!v.empty()) {
+      auto comma = v.find(',');
+      if (iequal(trim(v.substr(0, comma)), token)) return true;
+      if (comma == std::string_view::npos) break;
+      v.remove_prefix(comma + 1);
+    }
+  }
+  return false;
+}
+
+}  // namespace pollmux
