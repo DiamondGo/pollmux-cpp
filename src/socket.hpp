@@ -38,6 +38,8 @@ class Socket {
 
 struct TlsOptions {
   bool accept_invalid_certs = false;
+  /// PEM certificates trusted besides the system roots; empty for none.
+  std::string ca_file;
 };
 
 /// Resolves and connects to host:port, then performs the TLS handshake if

@@ -114,6 +114,9 @@ class Connector {
   /// Caps upload requests below the server's max_send_bytes.
   Connector& max_send_chunk(std::uint64_t n);
   Connector& danger_accept_invalid_certs(bool accept);
+  /// Also trusts the certificates in this PEM file (a private CA), besides
+  /// the system roots.
+  Connector& ca_file(std::string path);
   /// Reported as X-Local-Health on download requests (§9.1).
   Connector& local_health(std::function<bool()> f);
 
@@ -144,6 +147,7 @@ class Connector {
   Duration coalesce_window_ = kDefaultCoalesceWindow;
   std::uint64_t max_send_chunk_ = 0;
   bool accept_invalid_certs_ = false;
+  std::string ca_file_;
   std::function<bool()> local_health_;
 };
 

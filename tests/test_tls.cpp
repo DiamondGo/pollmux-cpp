@@ -178,23 +178,14 @@ asio::awaitable<void> round_trip(Connector c, std::size_t n) {
   co_await conn.close();
 }
 
-void set_env(const char* name, const std::string& value) {
-#ifdef _WIN32
-  _putenv_s(name, value.c_str());
-#else
-  setenv(name, value.c_str(), 1);
-#endif
-}
-
 }  // namespace
 
 TEST_CASE(tls_end_to_end) {
   Cert trusted = make_cert(1);
   Cert untrusted = make_cert(2);
-  // The verifying context reads the default paths once, on first use.
   auto ca = std::filesystem::temp_directory_path() / ("pollmux-test-ca-" + std::to_string(std::rand()) + ".pem");
   std::ofstream(ca, std::ios::binary) << trusted.cert_pem;
-  set_env("SSL_CERT_FILE", ca.string());
+  std::string ca_path = ca.string();
 
   check::run_async([&](asio::any_io_executor ex) -> asio::awaitable<void> {
     ServerConfig cfg;
@@ -217,15 +208,15 @@ TEST_CASE(tls_end_to_end) {
     for (auto p : {Pref{"batch", false, false, false}, Pref{"stream", true, false, false},
                    Pref{"wss", false, true, false}, Pref{"wss-resume", false, true, true}}) {
       Connector c(good_url);
-      c.prefer_stream(p.stream).prefer_websocket(p.websocket).prefer_resume(p.resume);
+      c.ca_file(ca_path).prefer_stream(p.stream).prefer_websocket(p.websocket).prefer_resume(p.resume);
       co_await round_trip(c, 300000);
       std::fprintf(stderr, "  verified %s ok\n", p.name);
     }
-    co_await round_trip(Connector(good_ip_url), 1000);
+    co_await round_trip(Connector(good_ip_url).ca_file(ca_path), 1000);
 
     bool refused = false;
     try {
-      co_await Connector(bad_url).connect();
+      co_await Connector(bad_url).ca_file(ca_path).connect();
     } catch (const Error& e) {
       refused = e.kind() == ErrorKind::connect;
     }

@@ -6,6 +6,10 @@
 #include <asio/use_awaitable.hpp>
 #include <asio/write.hpp>
 
+#include <map>
+#include <memory>
+#include <mutex>
+
 #include "pollmux/error.hpp"
 #include "race.hpp"
 
@@ -92,26 +96,35 @@ void add_windows_roots(asio::ssl::context& ctx) {
 }
 #endif
 
-asio::ssl::context& client_context(bool verify) {
-  auto make = [](bool verify) {
-    asio::ssl::context ctx(asio::ssl::context::tls_client);
-    ctx.set_options(asio::ssl::context::default_workarounds | asio::ssl::context::no_sslv2 |
-                    asio::ssl::context::no_sslv3 | asio::ssl::context::no_tlsv1 | asio::ssl::context::no_tlsv1_1);
+/// One context per (verify, CA file), made on first use and kept.
+asio::ssl::context& client_context(bool verify, const std::string& ca_file) {
+  auto make = [](bool verify, const std::string& ca_file) {
+    auto ctx = std::make_unique<asio::ssl::context>(asio::ssl::context::tls_client);
+    ctx->set_options(asio::ssl::context::default_workarounds | asio::ssl::context::no_sslv2 |
+                     asio::ssl::context::no_sslv3 | asio::ssl::context::no_tlsv1 | asio::ssl::context::no_tlsv1_1);
     if (verify) {
       std::error_code ec;
-      ctx.set_default_verify_paths(ec);
+      ctx->set_default_verify_paths(ec);
 #ifdef _WIN32
-      add_windows_roots(ctx);
+      add_windows_roots(*ctx);
 #endif
-      ctx.set_verify_mode(asio::ssl::verify_peer);
+      if (!ca_file.empty()) {
+        ctx->load_verify_file(ca_file, ec);
+        if (ec) throw Error(ErrorKind::connect, "TLS: cannot load CA file " + ca_file + ": " + ec.message());
+      }
+      ctx->set_verify_mode(asio::ssl::verify_peer);
     } else {
-      ctx.set_verify_mode(asio::ssl::verify_none);
+      ctx->set_verify_mode(asio::ssl::verify_none);
     }
     return ctx;
   };
-  static asio::ssl::context verifying = make(true);
-  static asio::ssl::context lax = make(false);
-  return verify ? verifying : lax;
+  static std::mutex mu;
+  static std::map<std::pair<bool, std::string>, std::unique_ptr<asio::ssl::context>> cache;
+  std::lock_guard lock(mu);
+  auto key = std::make_pair(verify, verify ? ca_file : std::string());
+  auto it = cache.find(key);
+  if (it == cache.end()) it = cache.emplace(key, make(verify, key.second)).first;
+  return *it->second;
 }
 
 class TlsSocket final : public Socket {
@@ -179,7 +192,7 @@ asio::awaitable<std::unique_ptr<Socket>> dial_inner(asio::any_io_executor ex, st
   s.set_option(asio::socket_base::keep_alive(true), ec);
   if (!tls) co_return std::make_unique<TcpSocket>(std::move(s));
 #ifdef POLLMUX_HAS_TLS
-  auto t = std::make_unique<TlsSocket>(std::move(s), client_context(!opts.accept_invalid_certs));
+  auto t = std::make_unique<TlsSocket>(std::move(s), client_context(!opts.accept_invalid_certs, opts.ca_file));
   co_await t->handshake(host, !opts.accept_invalid_certs);
   co_return t;
 #else

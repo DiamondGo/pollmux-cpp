@@ -814,6 +814,10 @@ Connector& Connector::danger_accept_invalid_certs(bool accept) {
   accept_invalid_certs_ = accept;
   return *this;
 }
+Connector& Connector::ca_file(std::string path) {
+  ca_file_ = std::move(path);
+  return *this;
+}
 Connector& Connector::local_health(std::function<bool()> f) {
   local_health_ = std::move(f);
   return *this;
@@ -841,6 +845,7 @@ asio::awaitable<Conn> Connector::connect() const {
   HttpClient::Options o;
   o.dial_timeout = cfg.dial_timeout_;
   o.tls.accept_invalid_certs = cfg.accept_invalid_certs_;
+  o.tls.ca_file = cfg.ca_file_;
   auto http = std::make_shared<HttpClient>(ex, o);
   Headers base;
   if (cfg.auth_token_) base.add("Authorization", "Bearer " + *cfg.auth_token_);
