@@ -9,13 +9,30 @@ at every conformance level, and to stay small: the only required dependency
 is standalone [Asio](https://think-async.com/Asio/) (header-only, fetched
 automatically when not installed); OpenSSL is optional for `https`/`wss`.
 
-**Status:** under development. Done so far: protocol types, frame and
-WebSocket message codecs, JSON, the resumable byte layer, yamux
-(hashicorp/yamux v0.1.2 compatible, checked against the spec scenarios and
-the Go implementation), and the client at every level — batch and streamed
-directions with the upload probe, WebSocket, and resume — checked against
-the Go reference server — and the server at every level, which passes the Go
-reference's conformance and external interop suites.
+**Status:** client and server at every conformance level (L0–L4: batch,
+streamed download, streamed upload with the probe, WebSocket, resumable
+sessions), with yamux compatible with hashicorp/yamux v0.1.2. Tested on
+Linux (GCC, Clang with ASan/UBSan and TSan), macOS and Windows (MSVC).
+
+## Interoperability
+
+Checked in CI, both directions (this client against each server, each
+client against this server):
+
+| Peer | How |
+| --- | --- |
+| Go reference v0.2.6 | its conformance and external interop suites against `pollmux-testserver` |
+| Go reference v0.1.0 – v0.2.6 | `scripts/go-compat.sh`, every release |
+| [pollmux-rs](https://github.com/DiamondGo/pollmux-rs) | its interop tests, and this client against its testserver |
+| [pollmux-py](https://github.com/DiamondGo/pollmux-py) | likewise |
+
+Old Go releases have bugs no client can work around, which the matrix skips:
+v0.1.0 ends a streamed poll on a closed session with End instead of Gone (a
+server-side close goes unnoticed); v0.1.2 has streamed upload but predates
+the probe and takes its filler for data (configure
+`upload_stream_preference(UploadPreference::stream)` or `batch` against it);
+v0.2.1 can fail to detach an idle WebSocket, so resuming it may answer 503
+until the grace runs out.
 
 ## Client
 
@@ -38,7 +55,9 @@ asio::awaitable<void> run() {
 ```
 
 `Conn` is an `AsyncStream`; the server decides which of the preferred
-transports the session uses (`conn.transport()`).
+transports the session uses (`conn.transport()`). For `https`/`wss` the
+system roots are trusted (on Windows, the system store too); `ca_file` adds
+a private CA and `danger_accept_invalid_certs` turns verification off.
 
 ## Server
 
@@ -95,6 +114,9 @@ Options:
 | `POLLMUX_GO_REFERENCE` | `v0.2.6` | Version of the Go reference the client tests run against |
 
 Supported toolchains: GCC 11+, Clang 14+, Apple Clang 15+, MSVC 2022.
+On Windows, timers follow the system tick (about 15 ms unless the
+application raises the timer resolution), which coarsens the 2 ms
+coalescing window but changes nothing else.
 
 ## Concurrency
 
