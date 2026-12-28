@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -59,6 +60,13 @@ func server(args []string) {
 		token     = fs.String("token", "", "")
 		pollTO    = fs.Duration("poll-timeout", 0, "")
 		sessionTO = fs.Duration("session-timeout", 0, "")
+		heartbeat = fs.Duration("heartbeat", 0, "")
+		streamMax = fs.Duration("stream-max-duration", 0, "")
+		grace     = fs.Duration("resume-grace", 0, "")
+		pollBuf   = fs.Int("poll-buffer", 0, "")
+		maxSend   = fs.Int("max-send", 0, "")
+		_         = fs.String("greeting", "", "unused")
+		verbose   = fs.Bool("v", false, "log diagnostics to stderr")
 	)
 	fs.Parse(args)
 	if *websocket && !haveWebSocket {
@@ -69,9 +77,20 @@ func server(args []string) {
 		fmt.Fprintln(os.Stderr, "-resume: this release has no resume")
 		os.Exit(2)
 	}
-	cfg := pollmux.ServerConfig{PollTimeout: *pollTO, SessionTimeout: *sessionTO, PollMode: *pollMode}
+	cfg := pollmux.ServerConfig{
+		PollTimeout:       *pollTO,
+		SessionTimeout:    *sessionTO,
+		PollMode:          *pollMode,
+		HeartbeatInterval: *heartbeat,
+		StreamMaxDuration: *streamMax,
+		PollBufferSize:    *pollBuf,
+		MaxSendBytes:      *maxSend,
+	}
+	if *verbose {
+		cfg.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	}
 	enableWebSocket(&cfg, *websocket)
-	enableResume(&cfg, *resume)
+	enableResume(&cfg, *resume, *grace)
 
 	var serve func(*pollmux.Session)
 	switch *mode {

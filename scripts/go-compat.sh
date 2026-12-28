@@ -55,26 +55,30 @@ for v in "${versions[@]}"; do
   bin=$dir/go-compat
 
   # Which transports this release's server offers, as the client tests name them.
-  # v0.1.2 has streamed upload but not the probe, which it would take for
-  # session data: every client must skip the probe against it. v0.1.0 ends a
-  # stream poll on a closed session with End instead of Gone, so no client
-  # can notice a server-side close there.
+  # Known server bugs every client hits, fixed in the next release:
+  # - v0.1.0 ends a stream poll on a closed session with End, not Gone, so
+  #   no client can notice a server-side close there.
+  # - v0.1.2 has streamed upload but not the probe, and takes the probe's
+  #   filler for session data: clients must skip the probe against it.
+  # - v0.2.1 can leave an idle WebSocket attachment that never detaches, so
+  #   resume answers 503 until the grace runs out.
   variants=batch
-  no_gone=
+  skip=
   case $v in
-    v0.1.0) variants+=,stream-download; no_gone=1 ;;
+    v0.1.0) variants+=,stream-download; skip=client_server_closes:stream-download ;;
     v0.1.1) variants+=,stream-download ;;
     v0.1.2) variants+=,stream-no-probe ;;
     *) variants+=,stream ;;
   esac
+  [ "$v" = v0.2.1 ] && skip=client_resume_after_cuts:resume-websocket
   [ "$(at_least "$v" v0.1.4)" = 1 ] && variants+=,websocket
   [ "$(at_least "$v" v0.2.0)" = 1 ] && variants+=,resume-stream,resume-websocket
   [ "$(at_least "$v" v0.2.3)" = 1 ] && variants+=,resume-batch
 
   echo "--- C++ client -> Go $v server ($variants)"
-  if ! POLLMUX_TESTSERVER="$bin server" POLLMUX_TESTSERVER_NO_GONE="$no_gone" POLLMUX_TESTSERVER_VARIANTS="$variants" "$tests" client_ \
+  if ! POLLMUX_TESTSERVER="$bin server" POLLMUX_TESTSERVER_SKIP="$skip" POLLMUX_TESTSERVER_VARIANTS="$variants" "$tests" client_ \
       >"$work/client.log" 2>&1; then
-    grep -E 'FAIL|\.cpp:' "$work/client.log" || true
+    grep -vE '^WARN' "$work/client.log" | tail -20 || true
     failures+=("C++ client -> Go $v")
   fi
 

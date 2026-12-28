@@ -1,6 +1,8 @@
 // The client against a pollmux-testserver. Skipped unless POLLMUX_TESTSERVER
 // names the command; POLLMUX_TESTSERVER_VARIANTS (comma-separated variant
-// names) limits the transports tried, for servers that lack some.
+// names) limits the transports tried, for servers that lack some, and
+// POLLMUX_TESTSERVER_SKIP (comma-separated case:variant) skips single
+// combinations an old server is known to get wrong.
 
 #include <cstdlib>
 #include <string>
@@ -75,6 +77,13 @@ std::vector<Variant> variants() {
     out.push_back(v);
   }
   return out;
+}
+
+bool skipped(std::string_view test, const Variant& v) {
+  const char* skip = std::getenv("POLLMUX_TESTSERVER_SKIP");
+  if (!skip || !*skip) return false;
+  std::string list = std::string(",") + skip + ",";
+  return list.find("," + std::string(test) + ":" + v.name + ",") != std::string::npos;
 }
 
 std::pair<std::string, std::uint16_t> host_port(const std::string& url) {
@@ -158,7 +167,7 @@ TEST_CASE(client_resume_after_cuts) {
   const char* bin = testserver();
   if (!bin) return;
   for (const auto& v : variants()) {
-    if (!v.resume) continue;
+    if (!v.resume || skipped("client_resume_after_cuts", v)) continue;
     check::Child server(std::string(bin) + " -mode raw " + v.flags);
     REQUIRE(!server.listen().empty());
     check::run_async([&](asio::any_io_executor ex) -> asio::awaitable<void> {
@@ -227,11 +236,8 @@ TEST_CASE(client_cut_without_resume_fails) {
 TEST_CASE(client_server_closes) {
   const char* bin = testserver();
   if (!bin) return;
-  // Servers without the Gone frame (Go v0.1.0) end a streamed poll on a
-  // closed session with End, so no client can tell it from a rollover.
-  const char* no_gone = std::getenv("POLLMUX_TESTSERVER_NO_GONE");
   for (const auto& v : variants()) {
-    if (no_gone && *no_gone && v.stream) continue;
+    if (skipped("client_server_closes", v)) continue;
     check::Child server(std::string(bin) + " -mode raw -close-on BYE " + v.flags);
     REQUIRE(!server.listen().empty());
     check::run_async([&](asio::any_io_executor) -> asio::awaitable<void> {

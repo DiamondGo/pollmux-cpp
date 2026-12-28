@@ -13,7 +13,8 @@ const haveWebSocket = false
 
 func enableWebSocket(*pollmux.ServerConfig, bool) {}
 
-func routeWebSocket(*http.ServeMux, string, *pollmux.SessionStore, pollmux.ServerConfig, pollmux.Hooks) {}
+func routeWebSocket(*http.ServeMux, string, *pollmux.SessionStore, pollmux.ServerConfig, pollmux.Hooks) {
+}
 
 func preferWebSocket(_ *pollmux.Connector, on bool) error {
 	if on {
