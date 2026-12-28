@@ -22,6 +22,8 @@ class ByteQueue {
   bool empty() const { return size() == 0; }
   void push(ByteView data);
   Bytes take(std::size_t n);
+  /// Moves up to dst.size() bytes into dst; returns how many.
+  std::size_t take_into(std::span<std::uint8_t> dst);
   /// Copies bytes [pos, pos + n) without removing them.
   Bytes peek(std::size_t pos, std::size_t n) const;
   void drop(std::size_t n);
@@ -62,6 +64,8 @@ class Pipe {
 
   /// Up to n bytes; empty once closed and drained.
   asio::awaitable<Bytes> read(std::size_t n);
+  /// Up to dst.size() bytes into dst; 0 once closed and drained.
+  asio::awaitable<std::size_t> read_into(std::span<std::uint8_t> dst);
   /// Waits up to timeout for the first byte, then up to coalesce for more
   /// unless n bytes are already there. A pending interrupt wins over
   /// buffered data; one arriving during the coalesce wait cuts it short and

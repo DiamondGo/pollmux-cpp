@@ -3,13 +3,10 @@
 #include <string>
 #include <variant>
 
-#include <asio/experimental/awaitable_operators.hpp>
-
 #include "pollmux/log.hpp"
+#include "race.hpp"
 
 namespace pollmux::detail {
-
-using namespace asio::experimental::awaitable_operators;
 
 RecvCheck check_recv(std::uint64_t recv_offset, std::uint64_t off, std::size_t len) {
   if (off > recv_offset) return {RecvResult::gap};
@@ -77,7 +74,7 @@ asio::awaitable<Next> Reliable::next_out(std::size_t n, Duration timeout, Durati
   if (auto r = take_replay(n)) co_return std::move(*r);
   Wait w;
   if (att) {
-    auto res = co_await (out->wait_available(n, timeout, coalesce) || att->kicked());
+    auto res = co_await race(out->wait_available(n, timeout, coalesce), att->kicked());
     if (res.index() == 1) co_return Next{Next::kicked, 0, {}};
     w = std::get<0>(res);
   } else {

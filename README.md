@@ -10,8 +10,9 @@ is standalone [Asio](https://think-async.com/Asio/) (header-only, fetched
 automatically when not installed); OpenSSL is optional for `https`/`wss`.
 
 **Status:** under development. Done so far: protocol types, frame and
-WebSocket message codecs, JSON, the resumable byte layer, and the pinned
-spec vectors.
+WebSocket message codecs, JSON, the resumable byte layer, and yamux
+(hashicorp/yamux v0.1.2 compatible, checked against the spec scenarios and
+the Go implementation).
 
 ## Building
 

@@ -58,6 +58,9 @@ add_library(pollmux
   src/random.cpp
   src/reliable.cpp
   src/sha1.cpp
+  src/stream.cpp
+  src/tcp_stream.cpp
+  src/yamux.cpp
 )
 add_library(pollmux::pollmux ALIAS pollmux)
 target_compile_features(pollmux PUBLIC cxx_std_20)

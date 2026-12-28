@@ -24,6 +24,13 @@ Bytes ByteQueue::take(std::size_t n) {
   return out;
 }
 
+std::size_t ByteQueue::take_into(std::span<std::uint8_t> dst) {
+  std::size_t n = std::min(dst.size(), size());
+  if (n > 0) std::memcpy(dst.data(), buf_.data() + head_, n);
+  drop(n);
+  return n;
+}
+
 Bytes ByteQueue::peek(std::size_t pos, std::size_t n) const {
   if (pos >= size()) return {};
   n = std::min(n, size() - pos);
@@ -84,6 +91,11 @@ asio::awaitable<void> Pipe::wait_until(std::optional<TimePoint> deadline, Ready 
 asio::awaitable<Bytes> Pipe::read(std::size_t n) {
   co_await wait_until(std::nullopt, [&] { return !buf_.empty() || closed_; });
   co_return take(n);
+}
+
+asio::awaitable<std::size_t> Pipe::read_into(std::span<std::uint8_t> dst) {
+  co_await wait_until(std::nullopt, [&] { return !buf_.empty() || closed_; });
+  co_return buf_.take_into(dst);
 }
 
 asio::awaitable<Wait> Pipe::wait_available(std::size_t n, Duration timeout, Duration coalesce) {

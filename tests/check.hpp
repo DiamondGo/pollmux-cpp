@@ -4,8 +4,10 @@
 // failures and keep going, REQUIRE* stop the case. Run with an optional
 // substring filter: `pollmux_tests frame`.
 
+#include <chrono>
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -14,7 +16,11 @@
 
 #include <asio/co_spawn.hpp>
 #include <asio/io_context.hpp>
+#include <asio/steady_timer.hpp>
+#include <asio/this_coro.hpp>
+#include <asio/use_awaitable.hpp>
 
+#include "../src/race.hpp"
 #include "pollmux/error.hpp"
 #include "pollmux/protocol.hpp"
 
@@ -77,6 +83,45 @@ void run_async(F f) {
   io.run();
   if (ep) std::rethrow_exception(ep);
 }
+
+/// Awaits a, or throws std::runtime_error after d.
+template <typename T>
+asio::awaitable<T> with_timeout(asio::awaitable<T> a, std::chrono::steady_clock::duration d) {
+  asio::steady_timer t(co_await asio::this_coro::executor, d);
+  auto r = co_await pollmux::detail::race(std::move(a), t.async_wait(asio::use_awaitable));
+  if (r.index() == 1) throw std::runtime_error("timed out");
+  if constexpr (!std::is_void_v<T>) co_return std::get<0>(std::move(r));
+}
+
+inline asio::awaitable<void> sleep_for(std::chrono::steady_clock::duration d) {
+  asio::steady_timer t(co_await asio::this_coro::executor, d);
+  co_await t.async_wait(asio::use_awaitable);
+}
+
+/// Spawned tasks, awaited together; the first exception is rethrown.
+class Tasks {
+ public:
+  void spawn(asio::any_io_executor ex, asio::awaitable<void> a) {
+    ++pending_;
+    asio::co_spawn(ex, std::move(a), [this](std::exception_ptr e) {
+      --pending_;
+      if (e && !error_) error_ = e;
+    });
+  }
+  bool done() const { return pending_ == 0; }
+  asio::awaitable<void> join(std::chrono::steady_clock::duration limit) {
+    auto deadline = std::chrono::steady_clock::now() + limit;
+    while (pending_ > 0) {
+      if (std::chrono::steady_clock::now() > deadline) throw std::runtime_error("tasks timed out");
+      co_await sleep_for(std::chrono::milliseconds(1));
+    }
+    if (error_) std::rethrow_exception(error_);
+  }
+
+ private:
+  int pending_ = 0;
+  std::exception_ptr error_;
+};
 
 inline int run(int argc, char** argv) {
   std::string_view filter = argc > 1 ? argv[1] : "";
