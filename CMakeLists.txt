@@ -50,7 +50,10 @@ message(STATUS "pollmux: TLS ${_pollmux_tls}")
 
 add_library(pollmux
   src/base64.cpp
+  src/client.cpp
   src/error.cpp
+  src/http.cpp
+  src/http_client.cpp
   src/json.cpp
   src/log.cpp
   src/pipe.cpp
@@ -58,8 +61,10 @@ add_library(pollmux
   src/random.cpp
   src/reliable.cpp
   src/sha1.cpp
+  src/socket.cpp
   src/stream.cpp
   src/tcp_stream.cpp
+  src/websocket.cpp
   src/yamux.cpp
 )
 add_library(pollmux::pollmux ALIAS pollmux)

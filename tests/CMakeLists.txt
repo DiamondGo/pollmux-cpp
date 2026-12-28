@@ -1,5 +1,7 @@
 add_executable(pollmux_tests
   main.cpp
+  test_client.cpp
+  test_http.cpp
   test_interop.cpp
   test_unit.cpp
   test_vectors.cpp
@@ -33,4 +35,18 @@ if(POLLMUX_GO_INTEROP AND POLLMUX_GO)
   add_custom_target(yamux_peer ALL DEPENDS "${_peer}")
   add_test(NAME pollmux_interop COMMAND pollmux_tests interop_)
   set_tests_properties(pollmux_interop PROPERTIES ENVIRONMENT "POLLMUX_YAMUX_PEER=${_peer}")
+
+  # The Go reference's test server, for the client tests.
+  set(POLLMUX_GO_REFERENCE "v0.2.6" CACHE STRING "Version of github.com/DiamondGo/pollmux to test against")
+  set(_gobin "${CMAKE_CURRENT_BINARY_DIR}/gobin")
+  set(_testserver "${_gobin}/pollmux-testserver${CMAKE_EXECUTABLE_SUFFIX}")
+  add_custom_command(OUTPUT "${_testserver}"
+    COMMAND "${CMAKE_COMMAND}" -E env "GOBIN=${_gobin}"
+            "${POLLMUX_GO}" install "github.com/DiamondGo/pollmux/cmd/pollmux-testserver@${POLLMUX_GO_REFERENCE}"
+    COMMENT "Installing the Go pollmux-testserver ${POLLMUX_GO_REFERENCE}")
+  add_custom_target(pollmux_testserver ALL DEPENDS "${_testserver}")
+  if(NOT WIN32)
+    add_test(NAME pollmux_client_interop COMMAND pollmux_tests client_)
+    set_tests_properties(pollmux_client_interop PROPERTIES ENVIRONMENT "POLLMUX_TESTSERVER=${_testserver}")
+  endif()
 endif()

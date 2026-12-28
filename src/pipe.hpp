@@ -50,7 +50,7 @@ enum class Wait {
 
 class Pipe {
  public:
-  explicit Pipe(asio::any_io_executor ex) : sig_(std::move(ex)) {}
+  explicit Pipe(asio::any_io_executor ex) : sig_(ex), space_sig_(std::move(ex)) {}
 
   /// False once closed.
   bool write(ByteView data);
@@ -75,6 +75,10 @@ class Pipe {
   /// the timeout or an interrupt.
   asio::awaitable<std::optional<Bytes>> read_available(std::size_t n, Duration timeout, Duration coalesce);
 
+  /// Waits until fewer than limit bytes are buffered or the pipe is closed:
+  /// backpressure for a writer that wants a bound.
+  asio::awaitable<void> wait_below(std::size_t limit);
+
   /// Logs one warning the first time threshold bytes are buffered at once.
   void watch_high_water(std::size_t threshold, std::string label);
   std::size_t hi_water() const { return hi_water_; }
@@ -84,6 +88,7 @@ class Pipe {
   asio::awaitable<void> wait_until(std::optional<TimePoint> deadline, Ready ready);
 
   Signal sig_;
+  Signal space_sig_;
   ByteQueue buf_;
   bool closed_ = false;
   bool intr_ = false;

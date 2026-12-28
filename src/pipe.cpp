@@ -67,6 +67,7 @@ bool Pipe::write(ByteView data) {
 void Pipe::close() {
   closed_ = true;
   sig_.notify();
+  space_sig_.notify();
 }
 
 void Pipe::interrupt() {
@@ -74,7 +75,15 @@ void Pipe::interrupt() {
   sig_.notify();
 }
 
-Bytes Pipe::take(std::size_t n) { return buf_.take(n); }
+Bytes Pipe::take(std::size_t n) {
+  auto b = buf_.take(n);
+  if (!b.empty()) space_sig_.notify();
+  return b;
+}
+
+asio::awaitable<void> Pipe::wait_below(std::size_t limit) {
+  while (buf_.size() >= limit && !closed_) co_await space_sig_.wait();
+}
 
 void Pipe::watch_high_water(std::size_t threshold, std::string label) {
   warn_at_ = threshold;
@@ -95,7 +104,9 @@ asio::awaitable<Bytes> Pipe::read(std::size_t n) {
 
 asio::awaitable<std::size_t> Pipe::read_into(std::span<std::uint8_t> dst) {
   co_await wait_until(std::nullopt, [&] { return !buf_.empty() || closed_; });
-  co_return buf_.take_into(dst);
+  std::size_t n = buf_.take_into(dst);
+  if (n > 0) space_sig_.notify();
+  co_return n;
 }
 
 asio::awaitable<Wait> Pipe::wait_available(std::size_t n, Duration timeout, Duration coalesce) {
