@@ -11,6 +11,9 @@
 
 #ifdef POLLMUX_HAS_TLS
 #include <asio/ssl.hpp>
+#ifdef _WIN32
+#include <wincrypt.h>
+#endif
 #endif
 
 namespace pollmux::detail {
@@ -72,6 +75,23 @@ class TcpSocket final : public Socket {
 
 #ifdef POLLMUX_HAS_TLS
 
+#ifdef _WIN32
+/// OpenSSL's default paths know nothing of the Windows certificate store.
+void add_windows_roots(asio::ssl::context& ctx) {
+  HCERTSTORE store = CertOpenSystemStoreW(0, L"ROOT");
+  if (!store) return;
+  X509_STORE* x509 = SSL_CTX_get_cert_store(ctx.native_handle());
+  for (PCCERT_CONTEXT c = nullptr; (c = CertEnumCertificatesInStore(store, c)) != nullptr;) {
+    const unsigned char* der = c->pbCertEncoded;
+    if (X509* cert = d2i_X509(nullptr, &der, static_cast<long>(c->cbCertEncoded))) {
+      X509_STORE_add_cert(x509, cert);
+      X509_free(cert);
+    }
+  }
+  CertCloseStore(store, 0);
+}
+#endif
+
 asio::ssl::context& client_context(bool verify) {
   auto make = [](bool verify) {
     asio::ssl::context ctx(asio::ssl::context::tls_client);
@@ -80,6 +100,9 @@ asio::ssl::context& client_context(bool verify) {
     if (verify) {
       std::error_code ec;
       ctx.set_default_verify_paths(ec);
+#ifdef _WIN32
+      add_windows_roots(ctx);
+#endif
       ctx.set_verify_mode(asio::ssl::verify_peer);
     } else {
       ctx.set_verify_mode(asio::ssl::verify_none);
@@ -96,7 +119,9 @@ class TlsSocket final : public Socket {
   TlsSocket(asio::ip::tcp::socket s, asio::ssl::context& ctx) : s_(std::move(s), ctx), ex_(s_.get_executor()) {}
 
   asio::awaitable<void> handshake(const std::string& host, bool verify) {
-    if (!SSL_set_tlsext_host_name(s_.native_handle(), host.c_str()))
+    std::error_code not_ip;
+    (void)asio::ip::make_address(host, not_ip);
+    if (not_ip && !SSL_set_tlsext_host_name(s_.native_handle(), host.c_str()))
       throw Error(ErrorKind::connect, "TLS: cannot set SNI host name");
     if (verify) s_.set_verify_callback(asio::ssl::host_name_verification(host));
     std::error_code ec;

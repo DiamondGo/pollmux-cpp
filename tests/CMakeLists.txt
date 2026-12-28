@@ -4,6 +4,7 @@ add_executable(pollmux_tests
   test_http.cpp
   test_interop.cpp
   test_server.cpp
+  test_tls.cpp
   test_unit.cpp
   test_vectors.cpp
   test_yamux.cpp
@@ -19,7 +20,7 @@ endif()
 add_test(NAME pollmux_tests COMMAND pollmux_tests)
 
 # The client tests against this library's own test server.
-if(POLLMUX_BUILD_TESTSERVER AND NOT WIN32)
+if(POLLMUX_BUILD_TESTSERVER)
   add_test(NAME pollmux_client_cpp_server COMMAND pollmux_tests client_)
   set_tests_properties(pollmux_client_cpp_server PROPERTIES
     ENVIRONMENT "POLLMUX_TESTSERVER=$<TARGET_FILE:pollmux-testserver>")
@@ -53,8 +54,6 @@ if(POLLMUX_GO_INTEROP AND POLLMUX_GO)
             "${POLLMUX_GO}" install "github.com/DiamondGo/pollmux/cmd/pollmux-testserver@${POLLMUX_GO_REFERENCE}"
     COMMENT "Installing the Go pollmux-testserver ${POLLMUX_GO_REFERENCE}")
   add_custom_target(pollmux_testserver ALL DEPENDS "${_testserver}")
-  if(NOT WIN32)
-    add_test(NAME pollmux_client_interop COMMAND pollmux_tests client_)
-    set_tests_properties(pollmux_client_interop PROPERTIES ENVIRONMENT "POLLMUX_TESTSERVER=${_testserver}")
-  endif()
+  add_test(NAME pollmux_client_interop COMMAND pollmux_tests client_)
+  set_tests_properties(pollmux_client_interop PROPERTIES ENVIRONMENT "POLLMUX_TESTSERVER=${_testserver}")
 endif()

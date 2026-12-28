@@ -47,7 +47,8 @@ transports the session uses (`conn.transport()`).
 
 class App final : public pollmux::Application {
   asio::awaitable<void> on_connect(pollmux::ServerSession session) override {
-    asio::co_spawn(session.get_executor(), serve(std::move(session)), asio::detached);
+    auto ex = session.get_executor();
+    asio::co_spawn(ex, serve(std::move(session)), asio::detached);
     co_return;
   }
 };
