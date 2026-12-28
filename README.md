@@ -4,8 +4,8 @@ A C++20 implementation of [pollmux](https://github.com/DiamondGo/pollmux-spec):
 a bidirectional byte stream carried over plain HTTP/1.1 polling, streaming or
 WebSocket, with optional yamux multiplexing and resumable sessions.
 
-It aims to interoperate with every other implementation (Go, Rust, Python)
-at every conformance level, and to stay small: the only required dependency
+It interoperates with every other implementation (Go, Rust, Python) at
+every conformance level, and stays small: the only required dependency
 is standalone [Asio](https://think-async.com/Asio/) (header-only, fetched
 automatically when not installed); OpenSSL is optional for `https`/`wss`.
 
@@ -94,6 +94,19 @@ POLLMUX_CONFORMANCE_SERVER=/path/to/build/tools/pollmux-testserver \
 POLLMUX_CONFORMANCE_OFFERS=websocket,resume go test -run 'Conformance|External' .
 ```
 
+## Using it
+
+From CMake, with `FetchContent` (or `add_subdirectory` on a checkout):
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(pollmux GIT_REPOSITORY https://github.com/DiamondGo/pollmux-cpp GIT_TAG v0.1.0)
+FetchContent_MakeAvailable(pollmux)
+target_link_libraries(your_app PRIVATE pollmux::pollmux)
+```
+
+As a subproject it builds neither its tests nor the testserver.
+
 ## Building
 
 ```sh
@@ -113,7 +126,9 @@ Options:
 | `POLLMUX_GO_INTEROP` | on if Go is found | Build the Go peers and run the interop tests |
 | `POLLMUX_GO_REFERENCE` | `v0.2.6` | Version of the Go reference the client tests run against |
 
-Supported toolchains: GCC 11+, Clang 14+, Apple Clang 15+, MSVC 2022.
+Needs a C++20 compiler with coroutines. CI builds and tests with GCC 13 and
+Clang 18 on Ubuntu 24.04, Apple Clang on macOS, and MSVC (Visual Studio
+2026) on Windows; the Windows build also cross-compiles with MinGW-w64.
 On Windows, timers follow the system tick (about 15 ms unless the
 application raises the timer resolution), which coarsens the 2 ms
 coalescing window but changes nothing else.
