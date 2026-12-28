@@ -74,12 +74,17 @@ std::string show(const T& v) {
   }
 }
 
-/// Runs a coroutine to completion on a fresh io_context.
+/// Runs a coroutine to completion on a fresh io_context. If it throws, the
+/// rest of the work (listeners, servers) is abandoned so the failure is
+/// reported instead of hanging.
 template <typename F>
 void run_async(F f) {
   asio::io_context io;
   std::exception_ptr ep;
-  asio::co_spawn(io, f(io.get_executor()), [&](std::exception_ptr e) { ep = e; });
+  asio::co_spawn(io, f(io.get_executor()), [&](std::exception_ptr e) {
+    ep = e;
+    if (e) io.stop();
+  });
   io.run();
   if (ep) std::rethrow_exception(ep);
 }
