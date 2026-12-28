@@ -1,8 +1,10 @@
-// The client against the Go reference's pollmux-testserver. Skipped unless
-// POLLMUX_TESTSERVER names the binary.
+// The client against a pollmux-testserver. Skipped unless POLLMUX_TESTSERVER
+// names the command; POLLMUX_TESTSERVER_VARIANTS (comma-separated variant
+// names) limits the transports tried, for servers that lack some.
 
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 #include <asio/detached.hpp>
 #include <asio/ip/tcp.hpp>
@@ -48,9 +50,32 @@ const Variant kVariants[] = {
     {"resume-batch", "-resume", false, false, true, "batch/batch"},
     {"resume-stream", "-resume -poll-mode stream", true, false, true, "stream/stream"},
     {"resume-websocket", "-resume -websocket", false, true, true, "websocket"},
+    // Only when named: servers before streamed upload (Go v0.1.0, v0.1.1),
+    // and streamed upload without the probe, for servers that predate it (Go
+    // v0.1.2) and would take its filler for session data.
+    {"stream-download", "-poll-mode stream", true, false, false, "stream/batch"},
+    {"stream-no-probe", "-poll-mode stream", true, false, false, "stream/stream"},
 };
 
+bool opt_in(std::string_view name) { return name == "stream-download" || name == "stream-no-probe"; }
+
 using check::CutProxy;
+
+/// The variants POLLMUX_TESTSERVER_VARIANTS allows; all when unset.
+std::vector<Variant> variants() {
+  const char* only = std::getenv("POLLMUX_TESTSERVER_VARIANTS");
+  std::vector<Variant> out;
+  for (const auto& v : kVariants) {
+    if (only && *only) {
+      std::string list = std::string(",") + only + ",";
+      if (list.find(std::string(",") + v.name + ",") == std::string::npos) continue;
+    } else if (opt_in(v.name)) {
+      continue;
+    }
+    out.push_back(v);
+  }
+  return out;
+}
 
 std::pair<std::string, std::uint16_t> host_port(const std::string& url) {
   auto hp = url.substr(url.find("://") + 3);
@@ -61,6 +86,7 @@ std::pair<std::string, std::uint16_t> host_port(const std::string& url) {
 Connector connector(const std::string& url, const Variant& v) {
   Connector c(url);
   c.prefer_stream(v.stream).prefer_websocket(v.websocket).prefer_resume(v.resume).meta("client", "pollmux-cpp");
+  if (std::string_view(v.name) == "stream-no-probe") c.upload_stream_preference(UploadPreference::stream);
   return c;
 }
 
@@ -69,7 +95,7 @@ Connector connector(const std::string& url, const Variant& v) {
 TEST_CASE(client_raw_echo) {
   const char* bin = testserver();
   if (!bin) return;
-  for (const auto& v : kVariants) {
+  for (const auto& v : variants()) {
     check::Child server(std::string(bin) + " -mode raw " + v.flags);
     REQUIRE(!server.listen().empty());
     check::run_async([&](asio::any_io_executor) -> asio::awaitable<void> {
@@ -97,7 +123,7 @@ TEST_CASE(client_raw_echo) {
 TEST_CASE(client_yamux_echo) {
   const char* bin = testserver();
   if (!bin) return;
-  for (const auto& v : kVariants) {
+  for (const auto& v : variants()) {
     check::Child server(std::string(bin) + " -mode yamux-echo " + v.flags);
     REQUIRE(!server.listen().empty());
     check::run_async([&](asio::any_io_executor ex) -> asio::awaitable<void> {
@@ -131,7 +157,7 @@ TEST_CASE(client_yamux_echo) {
 TEST_CASE(client_resume_after_cuts) {
   const char* bin = testserver();
   if (!bin) return;
-  for (const auto& v : kVariants) {
+  for (const auto& v : variants()) {
     if (!v.resume) continue;
     check::Child server(std::string(bin) + " -mode raw " + v.flags);
     REQUIRE(!server.listen().empty());
@@ -173,7 +199,7 @@ TEST_CASE(client_resume_after_cuts) {
 TEST_CASE(client_cut_without_resume_fails) {
   const char* bin = testserver();
   if (!bin) return;
-  for (const auto& v : kVariants) {
+  for (const auto& v : variants()) {
     if (v.resume) continue;
     check::Child server(std::string(bin) + " -mode raw " + v.flags);
     REQUIRE(!server.listen().empty());
@@ -201,7 +227,11 @@ TEST_CASE(client_cut_without_resume_fails) {
 TEST_CASE(client_server_closes) {
   const char* bin = testserver();
   if (!bin) return;
-  for (const auto& v : kVariants) {
+  // Servers without the Gone frame (Go v0.1.0) end a streamed poll on a
+  // closed session with End, so no client can tell it from a rollover.
+  const char* no_gone = std::getenv("POLLMUX_TESTSERVER_NO_GONE");
+  for (const auto& v : variants()) {
+    if (no_gone && *no_gone && v.stream) continue;
     check::Child server(std::string(bin) + " -mode raw -close-on BYE " + v.flags);
     REQUIRE(!server.listen().empty());
     check::run_async([&](asio::any_io_executor) -> asio::awaitable<void> {
